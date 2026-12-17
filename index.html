@@ -1,0 +1,1803 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#02040b" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <title>Krone - AI Assistant</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js" crossorigin="anonymous"></script>
+  <style>
+    :root {
+      --bg: #02040b;
+      --panel: rgba(7, 16, 36, 0.72);
+      --panel-strong: rgba(5, 12, 28, 0.88);
+      --border: rgba(56, 189, 248, 0.36);
+      --accent: #00f0ff;
+      --accent-2: #a855f7;
+      --accent-3: #ff2a85;
+      --ok: #10f981;
+      --warn: #ffb800;
+      --danger: #ff2e63;
+      --text: #eef6ff;
+      --muted: #8fa6c4;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background:
+        radial-gradient(circle at 50% 48%, rgba(0, 240, 255, 0.09) 0%, rgba(168, 85, 247, 0.06) 28%, rgba(2, 4, 11, 0.98) 72%),
+        var(--bg);
+      color: var(--text);
+      font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+      user-select: none;
+    }
+
+    body::before {
+      content: "";
+      position: fixed;
+      inset: 0;
+      z-index: 0;
+      pointer-events: none;
+      background-image:
+        linear-gradient(to right, rgba(0, 240, 255, 0.035) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(168, 85, 247, 0.035) 1px, transparent 1px);
+      background-size: 46px 46px;
+      mask-image: radial-gradient(circle at 50% 50%, rgba(0, 0, 0, 0.85) 20%, rgba(0, 0, 0, 0.15) 85%);
+    }
+
+    #canvas-container {
+      position: fixed;
+      inset: 0;
+      z-index: 1;
+    }
+
+    #vision-layer {
+      position: fixed;
+      inset: 0;
+      z-index: 2;
+      display: none;
+      background: #020408;
+    }
+
+    #vision-layer.active {
+      display: block;
+    }
+
+    #vision-video {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      opacity: 0.62;
+      transform: scaleX(-1);
+    }
+
+    #vision-hand-canvas {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      z-index: 30;
+    }
+
+    #hud-layer {
+      position: fixed;
+      inset: 0;
+      z-index: 5;
+      pointer-events: none;
+    }
+
+    .pointer-auto {
+      pointer-events: auto;
+    }
+
+    .top-bar {
+      position: absolute;
+      top: 12px;
+      left: 14px;
+      right: 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .brand-box {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 8px 14px;
+      border-radius: 16px;
+      background: linear-gradient(135deg, rgba(0, 240, 255, 0.12), rgba(168, 85, 247, 0.10)) var(--panel);
+      border: 1px solid rgba(0, 240, 255, 0.42);
+      box-shadow: 0 0 24px rgba(0, 240, 255, 0.14), inset 0 0 14px rgba(168, 85, 247, 0.12);
+      backdrop-filter: blur(14px);
+    }
+
+    .brand-title {
+      font-size: 14px;
+      font-weight: 800;
+      letter-spacing: 1.6px;
+      background: linear-gradient(90deg, #00f0ff 0%, #818cf8 55%, #ff2a85 100%);
+      -webkit-background-clip: text;
+      background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+
+    .badge {
+      font-size: 10px;
+      font-weight: 700;
+      padding: 3px 9px;
+      border-radius: 999px;
+      background: linear-gradient(90deg, rgba(0, 240, 255, 0.18), rgba(255, 42, 133, 0.2));
+      border: 1px solid rgba(255, 42, 133, 0.45);
+      color: #ffe4f1;
+      text-transform: uppercase;
+      letter-spacing: 0.8px;
+      box-shadow: 0 0 12px rgba(255, 42, 133, 0.25);
+    }
+
+    .telemetry-box {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 8px 14px;
+      border-radius: 16px;
+      background: var(--panel);
+      border: 1px solid rgba(129, 140, 248, 0.38);
+      box-shadow: 0 0 20px rgba(129, 140, 248, 0.12);
+      backdrop-filter: blur(14px);
+      font-size: 11px;
+      letter-spacing: 0.4px;
+    }
+
+    .metric span {
+      color: var(--accent);
+      font-weight: 800;
+      text-shadow: 0 0 10px rgba(0, 240, 255, 0.45);
+    }
+
+    #hud-ram {
+      color: #c084fc !important;
+      text-shadow: 0 0 10px rgba(192, 132, 252, 0.45) !important;
+    }
+
+    .hud-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .hud-btn {
+      padding: 8px 12px;
+      border-radius: 12px;
+      background: linear-gradient(135deg, rgba(0, 240, 255, 0.14), rgba(168, 85, 247, 0.14)) var(--panel);
+      border: 1px solid rgba(0, 240, 255, 0.38);
+      color: var(--text);
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.3px;
+      cursor: pointer;
+      backdrop-filter: blur(14px);
+      box-shadow: 0 4px 18px rgba(0, 0, 0, 0.35);
+      transition: transform 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease, background 0.16s ease;
+    }
+
+    .hud-btn:hover {
+      border-color: #ff2a85;
+      background: linear-gradient(135deg, rgba(0, 240, 255, 0.24), rgba(255, 42, 133, 0.22));
+      box-shadow: 0 0 20px rgba(0, 240, 255, 0.32), 0 0 16px rgba(255, 42, 133, 0.24);
+      transform: translateY(-1px);
+    }
+
+    #toast-container {
+      position: absolute;
+      top: 96px;
+      right: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      z-index: 20;
+      max-width: 300px;
+    }
+
+    .toast-card {
+      padding: 10px 14px;
+      border-radius: 14px;
+      background: linear-gradient(135deg, rgba(6, 16, 36, 0.94), rgba(24, 10, 44, 0.92));
+      border: 1px solid rgba(0, 240, 255, 0.5);
+      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.55), 0 0 16px rgba(0, 240, 255, 0.2);
+      backdrop-filter: blur(14px);
+      animation: fadeSlideIn 0.22s ease;
+    }
+
+    .toast-title {
+      font-size: 10px;
+      font-weight: 800;
+      letter-spacing: 1px;
+      text-transform: uppercase;
+      background: linear-gradient(90deg, #00f0ff, #ff2a85);
+      -webkit-background-clip: text;
+      background-clip: text;
+      -webkit-text-fill-color: transparent;
+      margin-bottom: 3px;
+    }
+
+    .toast-body {
+      font-size: 12px;
+      color: var(--text);
+      line-height: 1.35;
+    }
+
+    @keyframes fadeSlideIn {
+      from { opacity: 0; transform: translateX(14px); }
+      to { opacity: 1; transform: translateX(0); }
+    }
+
+    #spatial-cards-layer {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      z-index: 8;
+    }
+
+    .spatial-card {
+      position: absolute;
+      top: 110px;
+      left: 24px;
+      width: 340px;
+      max-width: calc(100vw - 36px);
+      min-height: 150px;
+      border-radius: 18px;
+      background: linear-gradient(160deg, rgba(6, 16, 36, 0.91), rgba(18, 9, 38, 0.87));
+      border: 1px solid rgba(0, 240, 255, 0.52);
+      box-shadow: 0 18px 40px rgba(0, 0, 0, 0.6), 0 0 24px rgba(168, 85, 247, 0.24);
+      backdrop-filter: blur(16px);
+      pointer-events: auto;
+      overflow: hidden;
+      transform-origin: center center;
+      will-change: left, top, transform;
+    }
+
+    .spatial-card.pinch-moving {
+      border-color: #00f0ff;
+      box-shadow: 0 0 28px rgba(0, 240, 255, 0.72), 0 18px 40px rgba(0, 0, 0, 0.65);
+    }
+
+    .spatial-card.pinch-scaling {
+      border-color: #ff2a85;
+      box-shadow: 0 0 32px rgba(255, 42, 133, 0.75), 0 18px 40px rgba(0, 0, 0, 0.65);
+    }
+
+    .spatial-card-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 10px 14px;
+      background: linear-gradient(90deg, rgba(0, 240, 255, 0.16), rgba(168, 85, 247, 0.18));
+      border-bottom: 1px solid rgba(0, 240, 255, 0.26);
+      cursor: grab;
+      font-size: 12px;
+      font-weight: 800;
+      letter-spacing: 0.6px;
+      color: var(--accent);
+    }
+
+    .spatial-card-close {
+      width: 26px;
+      height: 26px;
+      border-radius: 7px;
+      background: rgba(255, 42, 133, 0.18);
+      border: 1px solid rgba(255, 42, 133, 0.48);
+      color: #ffd6e7;
+      font-size: 16px;
+      line-height: 1;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      transition: background 0.12s ease, transform 0.12s ease;
+    }
+
+    .spatial-card-close:hover,
+    .spatial-card-close.pinch-hover {
+      background: rgba(255, 42, 133, 0.65);
+      color: #ffffff;
+      transform: scale(1.1);
+    }
+
+    .spatial-card-body {
+      padding: 12px 14px;
+      font-size: 13px;
+      line-height: 1.45;
+      color: var(--text);
+    }
+
+    .module-list-stack {
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+    }
+
+    .module-spawn-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 8px 11px;
+      border-radius: 11px;
+      background: rgba(12, 24, 48, 0.92);
+      border: 1px solid rgba(0, 240, 255, 0.28);
+      color: var(--text);
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.12s ease;
+    }
+
+    .module-spawn-item:hover,
+    .module-spawn-item.pinch-selected {
+      border-color: #00f0ff;
+      background: linear-gradient(135deg, rgba(0, 240, 255, 0.24), rgba(168, 85, 247, 0.24));
+      box-shadow: 0 0 14px rgba(0, 240, 255, 0.32);
+    }
+
+    .module-spawn-tag {
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: 0.7px;
+      text-transform: uppercase;
+      color: #38bdf8;
+    }
+
+    .bottom-dock {
+      position: absolute;
+      bottom: 14px;
+      left: 14px;
+      right: 14px;
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    .chat-panel {
+      flex: 1;
+      min-width: 260px;
+      max-width: 480px;
+      background: linear-gradient(160deg, rgba(6, 15, 34, 0.86), rgba(16, 8, 34, 0.82));
+      border: 1px solid rgba(0, 240, 255, 0.38);
+      border-radius: 18px;
+      box-shadow: 0 12px 34px rgba(0, 0, 0, 0.52), 0 0 22px rgba(0, 240, 255, 0.14);
+      backdrop-filter: blur(16px);
+      overflow: hidden;
+      pointer-events: auto;
+    }
+
+    #chat-history {
+      max-height: 175px;
+      overflow-y: auto;
+      padding: 10px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+      font-size: 13px;
+    }
+
+    #chat-history::-webkit-scrollbar {
+      width: 6px;
+    }
+
+    #chat-history::-webkit-scrollbar-thumb {
+      background: rgba(0, 240, 255, 0.35);
+      border-radius: 999px;
+    }
+
+    .msg {
+      padding: 8px 12px;
+      border-radius: 13px;
+      line-height: 1.4;
+      word-break: break-word;
+      max-width: 92%;
+      white-space: pre-wrap;
+    }
+
+    .msg.user {
+      align-self: flex-end;
+      background: linear-gradient(135deg, rgba(0, 240, 255, 0.24), rgba(129, 140, 248, 0.24));
+      border: 1px solid rgba(0, 240, 255, 0.5);
+      color: #f8fdff;
+      box-shadow: 0 0 14px rgba(0, 240, 255, 0.14);
+    }
+
+    .msg.krone {
+      align-self: flex-start;
+      background: linear-gradient(135deg, rgba(16, 23, 46, 0.9), rgba(35, 14, 58, 0.78));
+      border: 1px solid rgba(168, 85, 247, 0.36);
+      color: var(--text);
+    }
+
+    .chat-input-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 10px;
+      border-top: 1px solid rgba(0, 240, 255, 0.2);
+      background: rgba(3, 8, 18, 0.75);
+    }
+
+    #chat-input {
+      flex: 1;
+      background: rgba(12, 22, 44, 0.92);
+      border: 1px solid rgba(129, 140, 248, 0.34);
+      border-radius: 11px;
+      padding: 9px 12px;
+      color: #fff;
+      font-size: 14px;
+      outline: none;
+      transition: border-color 0.15s ease, box-shadow 0.15s ease;
+    }
+
+    #chat-input:focus {
+      border-color: var(--accent);
+      box-shadow: 0 0 12px rgba(0, 240, 255, 0.24);
+    }
+
+    .send-btn {
+      padding: 9px 14px;
+      border-radius: 11px;
+      border: none;
+      background: linear-gradient(135deg, #00f0ff 0%, #818cf8 55%, #ff2a85 100%);
+      color: #030914;
+      font-weight: 800;
+      font-size: 12px;
+      letter-spacing: 0.4px;
+      cursor: pointer;
+      box-shadow: 0 0 16px rgba(0, 240, 255, 0.32);
+    }
+
+    .mic-dock {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
+      pointer-events: auto;
+    }
+
+    #mic-status {
+      padding: 4px 11px;
+      border-radius: 999px;
+      background: var(--panel);
+      border: 1px solid rgba(0, 240, 255, 0.34);
+      font-size: 11px;
+      font-weight: 600;
+      color: #bae6fd;
+      backdrop-filter: blur(12px);
+      box-shadow: 0 0 12px rgba(0, 240, 255, 0.14);
+    }
+
+    #mic-btn {
+      width: 58px;
+      height: 58px;
+      border-radius: 50%;
+      border: 2px solid rgba(0, 240, 255, 0.7);
+      background: radial-gradient(circle at 35% 30%, rgba(0, 240, 255, 0.28), rgba(168, 85, 247, 0.22) 60%, rgba(7, 14, 30, 0.95));
+      color: #ffffff;
+      font-size: 22px;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 0 24px rgba(0, 240, 255, 0.35), 0 0 36px rgba(168, 85, 247, 0.22);
+      transition: transform 0.16s ease, background 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease;
+    }
+
+    #mic-btn.listening {
+      background: radial-gradient(circle at 35% 30%, rgba(255, 42, 133, 0.45), rgba(168, 85, 247, 0.3) 65%, rgba(22, 7, 24, 0.95));
+      border-color: var(--danger);
+      color: #ffe4ec;
+      box-shadow: 0 0 30px rgba(255, 42, 133, 0.65), 0 0 46px rgba(0, 240, 255, 0.25);
+    }
+
+    /* Modale impostazioni mobile / standalone */
+    #settings-modal {
+      position: fixed;
+      inset: 0;
+      z-index: 50;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 18px;
+      background: rgba(2, 4, 11, 0.78);
+      backdrop-filter: blur(8px);
+      pointer-events: auto;
+    }
+
+    #settings-modal.open {
+      display: flex;
+    }
+
+    .settings-box {
+      width: 100%;
+      max-width: 390px;
+      border-radius: 18px;
+      padding: 18px;
+      background: linear-gradient(160deg, rgba(7, 18, 40, 0.96), rgba(20, 10, 42, 0.95));
+      border: 1px solid rgba(0, 240, 255, 0.45);
+      box-shadow: 0 18px 44px rgba(0, 0, 0, 0.7);
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .settings-box h3 {
+      font-size: 15px;
+      color: var(--accent);
+    }
+
+    .settings-box label {
+      display: block;
+      font-size: 11px;
+      color: var(--muted);
+      margin-bottom: 4px;
+    }
+
+    .settings-box input,
+    .settings-box select {
+      width: 100%;
+      padding: 9px 12px;
+      border-radius: 10px;
+      border: 1px solid rgba(129, 140, 248, 0.35);
+      background: rgba(4, 10, 22, 0.92);
+      color: var(--text);
+      font-size: 13px;
+      outline: none;
+    }
+
+    .settings-actions {
+      display: flex;
+      justify-content: flex-end;
+      gap: 8px;
+      margin-top: 4px;
+    }
+  </style>
+</head>
+<body>
+  <div id="canvas-container"></div>
+
+  <div id="vision-layer">
+    <video id="vision-video" playsinline autoplay muted></video>
+  </div>
+
+  <canvas id="vision-hand-canvas"></canvas>
+
+  <div id="hud-layer">
+    <div class="top-bar">
+      <div class="brand-box pointer-auto">
+        <div class="brand-title">KRONE HYPER-CORE</div>
+        <div id="stile-badge" class="badge">NORMALE</div>
+      </div>
+
+      <div class="telemetry-box pointer-auto">
+        <div class="metric">NET: <span id="hud-cpu">ONLINE</span></div>
+        <div class="metric">BAT: <span id="hud-ram">--%</span></div>
+      </div>
+
+      <div class="hud-actions pointer-auto">
+        <button class="hud-btn" onclick="setVisionMode(!visionActive, 'lista')">Spatial Vision</button>
+        <button class="hud-btn" onclick="apriSistemaSolare3D(null)">Sistema Solare</button>
+        <button class="hud-btn" onclick="apriImpostazioni()">API / Voce</button>
+      </div>
+    </div>
+
+    <div id="toast-container"></div>
+    <div id="spatial-cards-layer"></div>
+
+    <div class="bottom-dock">
+      <div class="chat-panel">
+        <div id="chat-history"></div>
+        <div class="chat-input-row">
+          <input id="chat-input" type="text" placeholder="Scrivi un comando a Krone..." onkeydown="if(event.key==='Enter') inviaTestoChat()" />
+          <button class="send-btn" onclick="inviaTestoChat()">Invia</button>
+        </div>
+      </div>
+
+      <div class="mic-dock">
+        <div id="mic-status">In attesa</div>
+        <button id="mic-btn" title="Attiva / disattiva microfono" onclick="clickPulsanteMic()">🎙️</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="settings-modal">
+    <div class="settings-box">
+      <h3>Configurazione Krone Mobile</h3>
+      <div>
+        <label for="cfg-groq-key">GROQ API Key (salvata solo su questo dispositivo)</label>
+        <input id="cfg-groq-key" type="password" placeholder="gsk_..." />
+      </div>
+      <div>
+        <label for="cfg-groq-model">Modello Groq</label>
+        <input id="cfg-groq-model" type="text" value="openai/gpt-oss-120b" />
+      </div>
+      <div>
+        <label for="cfg-style">Stile risposta</label>
+        <select id="cfg-style">
+          <option value="normale">Normale</option>
+          <option value="secco">Secco</option>
+          <option value="demo">Demo</option>
+        </select>
+      </div>
+      <div class="settings-actions">
+        <button class="hud-btn" onclick="chiudiImpostazioni()">Chiudi</button>
+        <button class="send-btn" onclick="salvaImpostazioni()">Salva</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const TUTTE_LE_SCHEDE = [
+      { tipo: "cpu_ram", titolo: "Stato Dispositivo & Rete" },
+      { tipo: "rete", titolo: "Diagnostica Rete" },
+      { tipo: "sistema", titolo: "Stato Krone Core" },
+      { tipo: "mercati", titolo: "Market Desk · XAUUSD" },
+      { tipo: "orologio", titolo: "Orologio Sistema" },
+      { tipo: "note", titolo: "Note Rapide" },
+      { tipo: "sistema_solare", titolo: "Sistema Solare · Deep Space" }
+    ];
+
+    let scene, camera, renderer;
+    let spherePoints, outerSwarmPoints, coreGroup, coreInnerMesh, coreShellMesh, coreLatticeMesh, coreRingA, coreRingB, coreRingC, coreNodesPoints;
+    let pulseEnergy = 0, speakingFlag = false;
+    let solarGroup = null, solarActive = false, solarTargetDist = 28;
+    let visionActive = false, cameraStream = null, mpHandsInstance = null, handLoopActive = false, handTimerId = null;
+    let micAttivoUI = false;
+    let cronologiaChat = JSON.parse(localStorage.getItem("krone_mobile_chat") || "[]");
+
+    const PINCH_ENTER = 0.056;
+    const PINCH_EXIT = 0.076;
+    const SMOOTHING_ALPHA = 0.55;
+    const LERP_FACTOR = 0.34;
+    const CLOSE_BTN_MARGIN = 18;
+    const CARD_GRAB_MARGIN = 28;
+
+    let smoothedHands = [];
+    let activePinchCard = null;
+    let draggingNewModule = null;
+    let oneHandState = { handIndex: -1, offsetX: 0, offsetY: 0 };
+    let twoHandState = { initialPinchDist: 0, initialScale: 1, prevMidX: 0, prevMidY: 0 };
+    let closeCooldownUntil = 0;
+
+    function hasPywebviewBridge() {
+      return Boolean(window.pywebview && window.pywebview.api);
+    }
+
+    function getGroqKey() {
+      return (localStorage.getItem("krone_groq_key") || "").trim();
+    }
+
+    function getGroqModel() {
+      return (localStorage.getItem("krone_groq_model") || "openai/gpt-oss-120b").trim();
+    }
+
+    function getStileCorrente() {
+      return localStorage.getItem("krone_stile") || "normale";
+    }
+
+    function apriImpostazioni() {
+      document.getElementById("cfg-groq-key").value = getGroqKey();
+      document.getElementById("cfg-groq-model").value = getGroqModel();
+      document.getElementById("cfg-style").value = getStileCorrente();
+      document.getElementById("settings-modal").classList.add("open");
+    }
+
+    function chiudiImpostazioni() {
+      document.getElementById("settings-modal").classList.remove("open");
+    }
+
+    function salvaImpostazioni() {
+      const k = document.getElementById("cfg-groq-key").value.trim();
+      const m = document.getElementById("cfg-groq-model").value.trim() || "openai/gpt-oss-120b";
+      const s = document.getElementById("cfg-style").value || "normale";
+      localStorage.setItem("krone_groq_key", k);
+      localStorage.setItem("krone_groq_model", m);
+      localStorage.setItem("krone_stile", s);
+      aggiornaBadgeStile(s);
+      chiudiImpostazioni();
+      mostraToastHUD("Krone", "Impostazioni salvate sul dispositivo");
+    }
+
+    function pulisciTestoPerVoce(t) {
+      return (t || "").replace(/\*+/g, "").replace(/#+/g, "").replace(/`+/g, "").trim();
+    }
+
+    function parlaTesto(testo) {
+      if (hasPywebviewBridge()) return;
+      if (!("speechSynthesis" in window)) return;
+      try {
+        window.speechSynthesis.cancel();
+        const utter = new SpeechSynthesisUtterance(pulisciTestoPerVoce(testo));
+        utter.lang = "it-IT";
+        utter.rate = getStileCorrente() === "secco" ? 1.12 : 1.02;
+        utter.onstart = () => setSpeaking(true);
+        utter.onend = () => setSpeaking(false);
+        utter.onerror = () => setSpeaking(false);
+        window.speechSynthesis.speak(utter);
+      } catch (e) {
+        setSpeaking(false);
+      }
+    }
+
+    function buildParticleSphereData(count, minR, maxR, palA, palB, palC) {
+      const positions = new Float32Array(count * 3);
+      const basePositions = new Float32Array(count * 3);
+      const colors = new Float32Array(count * 3);
+      const phases = new Float32Array(count);
+
+      const cA = new THREE.Color(palA);
+      const cB = new THREE.Color(palB);
+      const cC = new THREE.Color(palC);
+      const temp = new THREE.Color();
+
+      for (let i = 0; i < count; i++) {
+        const u = Math.random();
+        const v = Math.random();
+        const theta = u * 2.0 * Math.PI;
+        const phi = Math.acos(2.0 * v - 1.0);
+
+        const shellBias = Math.pow(Math.random(), 0.34);
+        const bandMod = 0.08 * Math.sin(phi * 6.0 + theta * 2.0);
+        const r = minR + (maxR - minR) * shellBias + bandMod;
+
+        const x = r * Math.sin(phi) * Math.cos(theta);
+        const y = r * Math.cos(phi);
+        const z = r * Math.sin(phi) * Math.sin(theta);
+
+        positions[i * 3] = x;
+        positions[i * 3 + 1] = y;
+        positions[i * 3 + 2] = z;
+
+        basePositions[i * 3] = x;
+        basePositions[i * 3 + 1] = y;
+        basePositions[i * 3 + 2] = z;
+
+        phases[i] = Math.random() * Math.PI * 2.0;
+
+        const mix1 = (Math.sin(phi * 2.0 + theta) + 1.0) * 0.5;
+        const mix2 = Math.min(1.0, Math.max(0.0, (r - minR) / Math.max(0.01, maxR - minR)));
+        temp.copy(cA).lerp(cB, mix1);
+        if (mix2 > 0.55) {
+          temp.lerp(cC, (mix2 - 0.55) / 0.45);
+        }
+
+        colors[i * 3] = temp.r;
+        colors[i * 3 + 1] = temp.g;
+        colors[i * 3 + 2] = temp.b;
+      }
+
+      return { positions, basePositions, colors, phases };
+    }
+
+    function initThreeSphere() {
+      const container = document.getElementById("canvas-container");
+      scene = new THREE.Scene();
+      camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 1000);
+      camera.position.z = 7.2;
+
+      renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+      container.appendChild(renderer.domElement);
+
+      coreGroup = new THREE.Group();
+
+      coreInnerMesh = new THREE.Mesh(
+        new THREE.IcosahedronGeometry(0.46, 3),
+        new THREE.MeshBasicMaterial({
+          color: 0x00f0ff,
+          wireframe: false,
+          transparent: true,
+          opacity: 0.92
+        })
+      );
+      coreGroup.add(coreInnerMesh);
+
+      coreShellMesh = new THREE.Mesh(
+        new THREE.OctahedronGeometry(0.74, 2),
+        new THREE.MeshBasicMaterial({
+          color: 0xff2a85,
+          wireframe: true,
+          transparent: true,
+          opacity: 0.42
+        })
+      );
+      coreGroup.add(coreShellMesh);
+
+      coreLatticeMesh = new THREE.Mesh(
+        new THREE.IcosahedronGeometry(1.02, 1),
+        new THREE.MeshBasicMaterial({
+          color: 0x38bdf8,
+          wireframe: true,
+          transparent: true,
+          opacity: 0.24
+        })
+      );
+      coreGroup.add(coreLatticeMesh);
+
+      coreRingA = new THREE.Mesh(
+        new THREE.TorusGeometry(0.92, 0.014, 12, 96),
+        new THREE.MeshBasicMaterial({ color: 0x00f0ff, transparent: true, opacity: 0.75 })
+      );
+      coreRingA.rotation.set(Math.PI * 0.35, Math.PI * 0.15, 0);
+      coreGroup.add(coreRingA);
+
+      coreRingB = new THREE.Mesh(
+        new THREE.TorusGeometry(1.18, 0.012, 12, 110),
+        new THREE.MeshBasicMaterial({ color: 0xc084fc, transparent: true, opacity: 0.65 })
+      );
+      coreRingB.rotation.set(-Math.PI * 0.28, Math.PI * 0.42, Math.PI * 0.1);
+      coreGroup.add(coreRingB);
+
+      coreRingC = new THREE.Mesh(
+        new THREE.TorusGeometry(1.42, 0.01, 10, 120),
+        new THREE.MeshBasicMaterial({ color: 0xff2a85, transparent: true, opacity: 0.52 })
+      );
+      coreRingC.rotation.set(Math.PI * 0.62, -Math.PI * 0.2, Math.PI * 0.35);
+      coreGroup.add(coreRingC);
+
+      const nodeGeo = new THREE.IcosahedronGeometry(1.02, 1);
+      const nodeAttr = nodeGeo.attributes.position;
+      const nodeColors = new Float32Array(nodeAttr.count * 3);
+      for (let i = 0; i < nodeAttr.count; i++) {
+        const col = i % 3 === 0 ? new THREE.Color(0x00f0ff) : (i % 3 === 1 ? new THREE.Color(0xff2a85) : new THREE.Color(0xfbbf24));
+        nodeColors[i * 3] = col.r;
+        nodeColors[i * 3 + 1] = col.g;
+        nodeColors[i * 3 + 2] = col.b;
+      }
+      nodeGeo.setAttribute("color", new THREE.BufferAttribute(nodeColors, 3));
+      coreNodesPoints = new THREE.Points(
+        nodeGeo,
+        new THREE.PointsMaterial({
+          size: 0.11,
+          vertexColors: true,
+          transparent: true,
+          opacity: 0.95
+        })
+      );
+      coreGroup.add(coreNodesPoints);
+
+      scene.add(coreGroup);
+
+      const isLowEnd = (navigator.hardwareConcurrency || 4) <= 4;
+      const mainCount = isLowEnd ? 3200 : 5800;
+      const mainData = buildParticleSphereData(mainCount, 1.55, 2.72, 0x00f0ff, 0x8b5cf6, 0xff2a85);
+
+      const mainGeo = new THREE.BufferGeometry();
+      mainGeo.setAttribute("position", new THREE.BufferAttribute(mainData.positions, 3));
+      mainGeo.setAttribute("color", new THREE.BufferAttribute(mainData.colors, 3));
+      mainGeo.userData = {
+        basePositions: mainData.basePositions,
+        phases: mainData.phases
+      };
+
+      const mainMat = new THREE.PointsMaterial({
+        size: isLowEnd ? 0.036 : 0.031,
+        vertexColors: true,
+        transparent: true,
+        opacity: 0.92,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false
+      });
+
+      spherePoints = new THREE.Points(mainGeo, mainMat);
+      scene.add(spherePoints);
+
+      const outerCount = isLowEnd ? 800 : 1600;
+      const outerData = buildParticleSphereData(outerCount, 2.85, 3.65, 0x10f981, 0x00f0ff, 0xfbbf24);
+
+      const outerGeo = new THREE.BufferGeometry();
+      outerGeo.setAttribute("position", new THREE.BufferAttribute(outerData.positions, 3));
+      outerGeo.setAttribute("color", new THREE.BufferAttribute(outerData.colors, 3));
+      outerGeo.userData = {
+        basePositions: outerData.basePositions,
+        phases: outerData.phases
+      };
+
+      const outerMat = new THREE.PointsMaterial({
+        size: 0.024,
+        vertexColors: true,
+        transparent: true,
+        opacity: 0.62,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false
+      });
+
+      outerSwarmPoints = new THREE.Points(outerGeo, outerMat);
+      scene.add(outerSwarmPoints);
+
+      window.addEventListener("resize", () => {
+        camera.aspect = window.innerWidth / window.innerHeight;
+        camera.updateProjectionMatrix();
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        syncHandCanvasSize();
+      });
+
+      syncHandCanvasSize();
+      animateScene();
+    }
+
+    function syncHandCanvasSize() {
+      const hCanvas = document.getElementById("vision-hand-canvas");
+      if (!hCanvas) return;
+      hCanvas.width = window.innerWidth;
+      hCanvas.height = window.innerHeight;
+    }
+
+    function smoothCardsPerFrame() {
+      const cards = document.querySelectorAll(".spatial-card");
+      for (const card of cards) {
+        const curLeft = parseFloat(card.style.left || card.offsetLeft || 24);
+        const curTop = parseFloat(card.style.top || card.offsetTop || 110);
+        const tgtLeft = parseFloat(card.dataset.targetLeft ?? curLeft);
+        const tgtTop = parseFloat(card.dataset.targetTop ?? curTop);
+
+        const nextLeft = curLeft + (tgtLeft - curLeft) * LERP_FACTOR;
+        const nextTop = curTop + (tgtTop - curTop) * LERP_FACTOR;
+        card.style.left = `${nextLeft.toFixed(1)}px`;
+        card.style.top = `${nextTop.toFixed(1)}px`;
+
+        const curScale = parseFloat(card.dataset.scale || "1");
+        const tgtScale = parseFloat(card.dataset.targetScale ?? curScale);
+        const nextScale = curScale + (tgtScale - curScale) * LERP_FACTOR;
+        card.dataset.scale = nextScale.toFixed(4);
+        card.style.transform = `scale(${nextScale.toFixed(4)})`;
+      }
+    }
+
+    function animateScene() {
+      requestAnimationFrame(animateScene);
+
+      smoothCardsPerFrame();
+
+      const nowMs = Date.now();
+      const t = nowMs * 0.0014;
+
+      if (pulseEnergy > 0.005) {
+        pulseEnergy *= 0.94;
+      } else {
+        pulseEnergy = 0;
+      }
+
+      const showSphere = !solarActive;
+      if (spherePoints) spherePoints.visible = showSphere;
+      if (outerSwarmPoints) outerSwarmPoints.visible = showSphere;
+      if (coreGroup) coreGroup.visible = showSphere;
+
+      if (showSphere) {
+        const voiceWave = speakingFlag ? Math.sin(nowMs * 0.015) * 0.07 : 0;
+        const energyBoost = pulseEnergy * 0.16 + voiceWave;
+
+        if (coreGroup) {
+          coreGroup.rotation.y += 0.006 + pulseEnergy * 0.025;
+          coreGroup.rotation.x += 0.0025;
+          const coreScale = 1.0 + Math.sin(t * 2.2) * 0.05 + energyBoost;
+          coreGroup.scale.set(coreScale, coreScale, coreScale);
+        }
+        if (coreInnerMesh) {
+          coreInnerMesh.rotation.y -= 0.014;
+          coreInnerMesh.rotation.z += 0.009;
+        }
+        if (coreShellMesh) {
+          coreShellMesh.rotation.x += 0.012;
+          coreShellMesh.rotation.y -= 0.008;
+        }
+        if (coreLatticeMesh) {
+          coreLatticeMesh.rotation.y += 0.005;
+          coreLatticeMesh.rotation.x -= 0.004;
+        }
+        if (coreRingA) coreRingA.rotation.z += 0.011;
+        if (coreRingB) coreRingB.rotation.x -= 0.009;
+        if (coreRingC) coreRingC.rotation.y += 0.007;
+
+        if (spherePoints) {
+          spherePoints.rotation.y += 0.0028 + pulseEnergy * 0.018 + (speakingFlag ? 0.007 : 0);
+          spherePoints.rotation.x += 0.001;
+
+          const posAttr = spherePoints.geometry.attributes.position;
+          const baseAttr = spherePoints.geometry.userData.basePositions;
+          const phases = spherePoints.geometry.userData.phases;
+          if (posAttr && baseAttr && phases) {
+            const arr = posAttr.array;
+            const pulseFactor = 1.0 + Math.sin(t * 1.7) * 0.032 + energyBoost * 0.55;
+            for (let i = 0; i < phases.length; i++) {
+              const idx = i * 3;
+              const micro = 1.0 + Math.sin(t * 2.5 + phases[i]) * 0.018;
+              const factor = pulseFactor * micro;
+              arr[idx] = baseAttr[idx] * factor;
+              arr[idx + 1] = baseAttr[idx + 1] * factor;
+              arr[idx + 2] = baseAttr[idx + 2] * factor;
+            }
+            posAttr.needsUpdate = true;
+          }
+        }
+
+        if (outerSwarmPoints) {
+          outerSwarmPoints.rotation.y -= 0.0016 + pulseEnergy * 0.012;
+          outerSwarmPoints.rotation.z += 0.0009;
+          const sOut = 1.0 + Math.cos(t * 1.3) * 0.025 + energyBoost * 0.35;
+          outerSwarmPoints.scale.set(sOut, sOut, sOut);
+        }
+      }
+
+      if (solarActive && solarGroup) {
+        solarGroup.rotation.y += 0.0018;
+        camera.position.z += (solarTargetDist - camera.position.z) * 0.08;
+      } else {
+        camera.position.z += (7.2 - camera.position.z) * 0.08;
+      }
+
+      renderer.render(scene, camera);
+    }
+
+    function apriSistemaSolare3D(target = null) {
+      solarActive = true;
+      if (!solarGroup) {
+        solarGroup = new THREE.Group();
+        const sun = new THREE.Mesh(
+          new THREE.SphereGeometry(2.2, 24, 24),
+          new THREE.MeshBasicMaterial({ color: 0xfbbf24 })
+        );
+        solarGroup.add(sun);
+
+        const colors = [0x94a3b8, 0xf59e0b, 0x38bdf8, 0xef4444, 0xfdba74, 0xeab308, 0x67e8f9, 0x3b82f6];
+        colors.forEach((col, idx) => {
+          const dist = 5.2 + idx * 2.6;
+          const planet = new THREE.Mesh(
+            new THREE.SphereGeometry(0.35 + (idx % 3) * 0.18, 16, 16),
+            new THREE.MeshBasicMaterial({ color: col })
+          );
+          const angle = idx * 0.9;
+          planet.position.set(Math.cos(angle) * dist, 0, Math.sin(angle) * dist);
+          solarGroup.add(planet);
+        });
+        scene.add(solarGroup);
+      }
+      solarGroup.visible = true;
+      solarTargetDist = target ? 14 : 28;
+      mostraToastHUD("Deep Space", target ? `Focus: ${target}` : "Sistema Solare attivo");
+    }
+
+    function chiudiSistemaSolare3D() {
+      solarActive = false;
+      if (solarGroup) {
+        solarGroup.visible = false;
+      }
+    }
+
+    function setCardTargetPos(card, leftVal, topVal) {
+      const clampedLeft = Math.max(10, Math.min(window.innerWidth - 100, leftVal));
+      const clampedTop = Math.max(60, Math.min(window.innerHeight - 90, topVal));
+      card.dataset.targetLeft = clampedLeft.toFixed(1);
+      card.dataset.targetTop = clampedTop.toFixed(1);
+    }
+
+    function setCardTargetScale(card, scaleVal) {
+      const clamped = Math.max(0.65, Math.min(1.85, scaleVal));
+      card.dataset.targetScale = clamped.toFixed(4);
+    }
+
+    function clearGestureHighlights() {
+      document.querySelectorAll(".spatial-card").forEach((c) => {
+        c.classList.remove("pinch-moving", "pinch-scaling");
+      });
+      document.querySelectorAll(".spatial-card-close").forEach((b) => {
+        b.classList.remove("pinch-hover");
+      });
+      document.querySelectorAll(".module-spawn-item").forEach((m) => {
+        m.classList.remove("pinch-selected");
+      });
+    }
+
+    function hitTestCloseButton(px, py) {
+      const buttons = Array.from(document.querySelectorAll(".spatial-card-close")).reverse();
+      for (const btn of buttons) {
+        const rect = btn.getBoundingClientRect();
+        if (
+          px >= rect.left - CLOSE_BTN_MARGIN &&
+          px <= rect.right + CLOSE_BTN_MARGIN &&
+          py >= rect.top - CLOSE_BTN_MARGIN &&
+          py <= rect.bottom + CLOSE_BTN_MARGIN
+        ) {
+          btn.classList.add("pinch-hover");
+          const card = btn.closest(".spatial-card");
+          const tipo = card ? (card.dataset.cardType || "") : "";
+          return { btn, card, tipo };
+        }
+      }
+      return null;
+    }
+
+    function hitTestModuleSpawnItem(px, py) {
+      const items = Array.from(document.querySelectorAll(".module-spawn-item")).reverse();
+      for (const item of items) {
+        const rect = item.getBoundingClientRect();
+        if (
+          px >= rect.left - 10 &&
+          px <= rect.right + 10 &&
+          py >= rect.top - 8 &&
+          py <= rect.bottom + 8
+        ) {
+          item.classList.add("pinch-selected");
+          return {
+            tipo: item.dataset.spawnTipo || "",
+            titolo: item.dataset.spawnTitolo || ""
+          };
+        }
+      }
+      return null;
+    }
+
+    function findCardAtPoint(px, py, excludeCard = null) {
+      const cards = Array.from(document.querySelectorAll(".spatial-card")).reverse();
+      for (const card of cards) {
+        if (excludeCard && card === excludeCard) continue;
+        const rect = card.getBoundingClientRect();
+        if (
+          px >= rect.left - CARD_GRAB_MARGIN &&
+          px <= rect.right + CARD_GRAB_MARGIN &&
+          py >= rect.top - CARD_GRAB_MARGIN &&
+          py <= rect.bottom + CARD_GRAB_MARGIN
+        ) {
+          return card;
+        }
+      }
+      return null;
+    }
+
+    function updateSmoothedHands(multiHandLandmarks) {
+      const w = window.innerWidth;
+      const h = window.innerHeight;
+      const nextHands = [];
+
+      if (Array.isArray(multiHandLandmarks)) {
+        for (let i = 0; i < multiHandLandmarks.length; i++) {
+          const lm = multiHandLandmarks[i];
+          if (!lm || lm.length < 9) continue;
+          const thumb = lm[4];
+          const indexTip = lm[8];
+
+          const rawPinchDist = Math.hypot(thumb.x - indexTip.x, thumb.y - indexTip.y);
+          const rawSx = (1.0 - (thumb.x + indexTip.x) * 0.5) * w;
+          const rawSy = ((thumb.y + indexTip.y) * 0.5) * h;
+
+          const prev = smoothedHands[i];
+          const sx = prev ? (prev.sx * (1 - SMOOTHING_ALPHA) + rawSx * SMOOTHING_ALPHA) : rawSx;
+          const sy = prev ? (prev.sy * (1 - SMOOTHING_ALPHA) + rawSy * SMOOTHING_ALPHA) : rawSy;
+          const smoothDist = prev ? (prev.pinchDist * 0.35 + rawPinchDist * 0.65) : rawPinchDist;
+
+          const wasPinching = prev ? prev.isPinching : false;
+          const isPinching = wasPinching ? (smoothDist < PINCH_EXIT) : (smoothDist < PINCH_ENTER);
+
+          nextHands.push({
+            handIndex: i,
+            sx,
+            sy,
+            thumbSx: (1.0 - thumb.x) * w,
+            thumbSy: thumb.y * h,
+            indexSx: (1.0 - indexTip.x) * w,
+            indexSy: indexTip.y * h,
+            pinchDist: smoothDist,
+            isPinching
+          });
+        }
+      }
+
+      smoothedHands = nextHands;
+      return smoothedHands;
+    }
+
+    function drawHandPointers(ctx, hands) {
+      ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height);
+      for (const h of hands) {
+        ctx.save();
+        ctx.beginPath();
+        ctx.moveTo(h.thumbSx, h.thumbSy);
+        ctx.lineTo(h.indexSx, h.indexSy);
+        ctx.strokeStyle = h.isPinching ? "#ff2a85" : "rgba(0, 240, 255, 0.55)";
+        ctx.lineWidth = h.isPinching ? 2.5 : 1.5;
+        ctx.stroke();
+
+        ctx.beginPath();
+        ctx.arc(h.sx, h.sy, h.isPinching ? 9 : 6, 0, Math.PI * 2);
+        ctx.fillStyle = h.isPinching ? "#ff2a85" : "#00f0ff";
+        ctx.fill();
+        ctx.restore();
+      }
+    }
+
+    function processHandPinchGestures(multiHandLandmarks) {
+      const hCanvas = document.getElementById("vision-hand-canvas");
+      if (!hCanvas) return;
+      const ctx = hCanvas.getContext("2d");
+
+      const hands = updateSmoothedHands(multiHandLandmarks);
+      drawHandPointers(ctx, hands);
+      clearGestureHighlights();
+
+      const nowMs = Date.now();
+      const pinchingHands = hands.filter((h) => h.isPinching);
+
+      if (pinchingHands.length === 0) {
+        activePinchCard = null;
+        draggingNewModule = null;
+        oneHandState.handIndex = -1;
+        twoHandState.initialPinchDist = 0;
+        return;
+      }
+
+      if (pinchingHands.length >= 2) {
+        draggingNewModule = null;
+        const h1 = pinchingHands[0];
+        const h2 = pinchingHands[1];
+        const midX = (h1.sx + h2.sx) * 0.5;
+        const midY = (h1.sy + h2.sy) * 0.5;
+        const pinchDist = Math.max(18, Math.hypot(h2.sx - h1.sx, h2.sy - h1.sy));
+
+        if (!activePinchCard || !document.body.contains(activePinchCard)) {
+          activePinchCard = findCardAtPoint(midX, midY) || document.querySelector(".spatial-card");
+          twoHandState.initialPinchDist = 0;
+        }
+
+        if (activePinchCard) {
+          activePinchCard.classList.add("pinch-scaling");
+          if (twoHandState.initialPinchDist <= 0) {
+            twoHandState.initialPinchDist = pinchDist;
+            twoHandState.initialScale = parseFloat(activePinchCard.dataset.targetScale || activePinchCard.dataset.scale || "1");
+            twoHandState.prevMidX = midX;
+            twoHandState.prevMidY = midY;
+          } else {
+            const ratio = pinchDist / twoHandState.initialPinchDist;
+            setCardTargetScale(activePinchCard, twoHandState.initialScale * ratio);
+
+            const moveX = midX - twoHandState.prevMidX;
+            const moveY = midY - twoHandState.prevMidY;
+            const curTgtLeft = parseFloat(activePinchCard.dataset.targetLeft ?? activePinchCard.offsetLeft ?? 24);
+            const curTgtTop = parseFloat(activePinchCard.dataset.targetTop ?? activePinchCard.offsetTop ?? 110);
+            setCardTargetPos(activePinchCard, curTgtLeft + moveX, curTgtTop + moveY);
+            twoHandState.prevMidX = midX;
+            twoHandState.prevMidY = midY;
+          }
+        }
+        oneHandState.handIndex = -1;
+        return;
+      }
+
+      twoHandState.initialPinchDist = 0;
+      const single = pinchingHands[0];
+
+      if (draggingNewModule) {
+        const { tipo, titolo } = draggingNewModule;
+        let card = draggingNewModule.card;
+        if (!card || !document.body.contains(card)) {
+          if (tipo === "sistema_solare") {
+            apriSistemaSolare3D(null);
+            draggingNewModule = null;
+            return;
+          }
+          apriSchedaSpaziale(tipo, titolo, "", {
+            left: single.sx - 120,
+            top: single.sy - 20
+          });
+          card = document.getElementById(`card-${tipo}`);
+          draggingNewModule.card = card;
+        }
+        if (card) {
+          card.classList.add("pinch-moving");
+          const wCard = card.offsetWidth || 340;
+          const hCard = card.offsetHeight || 150;
+          setCardTargetPos(card, single.sx - wCard * 0.3, single.sy - Math.min(20, hCard * 0.15));
+        }
+        return;
+      }
+
+      if (!activePinchCard && nowMs > closeCooldownUntil) {
+        const closeHit = hitTestCloseButton(single.sx, single.sy);
+        if (closeHit) {
+          closeCooldownUntil = nowMs + 550;
+          chiudiSchedaSpaziale(closeHit.tipo);
+          return;
+        }
+      }
+
+      if (activePinchCard && document.body.contains(activePinchCard) && oneHandState.handIndex === single.handIndex) {
+        activePinchCard.classList.add("pinch-moving");
+        setCardTargetPos(activePinchCard, single.sx - oneHandState.offsetX, single.sy - oneHandState.offsetY);
+        return;
+      }
+
+      const moduleHit = hitTestModuleSpawnItem(single.sx, single.sy);
+      if (moduleHit) {
+        draggingNewModule = { tipo: moduleHit.tipo, titolo: moduleHit.titolo, card: null };
+        return;
+      }
+
+      const hitCard = findCardAtPoint(single.sx, single.sy);
+      if (hitCard) {
+        activePinchCard = hitCard;
+        oneHandState.handIndex = single.handIndex;
+        const curTgtLeft = parseFloat(hitCard.dataset.targetLeft ?? hitCard.offsetLeft ?? 24);
+        const curTgtTop = parseFloat(hitCard.dataset.targetTop ?? hitCard.offsetTop ?? 110);
+        oneHandState.offsetX = single.sx - curTgtLeft;
+        oneHandState.offsetY = single.sy - curTgtTop;
+        activePinchCard.classList.add("pinch-moving");
+      }
+    }
+
+    function runHandTrackingLoop() {
+      const video = document.getElementById("vision-video");
+      let busy = false;
+      const frameIntervalMs = 45;
+
+      const tick = async () => {
+        if (!handLoopActive || !visionActive) {
+          handTimerId = null;
+          return;
+        }
+        if (mpHandsInstance && video && video.readyState >= 2 && !busy) {
+          busy = true;
+          try {
+            await mpHandsInstance.send({ image: video });
+          } catch (e) {
+          } finally {
+            busy = false;
+          }
+        }
+        handTimerId = setTimeout(tick, frameIntervalMs);
+      };
+
+      handTimerId = setTimeout(tick, 0);
+    }
+
+    async function avviaCameraVision() {
+      syncHandCanvasSize();
+      const video = document.getElementById("vision-video");
+      if (!video || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        mostraToastHUD("Webcam", "MediaDevices non disponibile");
+        return;
+      }
+
+      if (!cameraStream) {
+        try {
+          cameraStream = await navigator.mediaDevices.getUserMedia({
+            video: { width: { ideal: 640 }, height: { ideal: 480 }, frameRate: { ideal: 24, min: 15 }, facingMode: "user" },
+            audio: false
+          });
+          video.srcObject = cameraStream;
+          await video.play();
+        } catch (err) {
+          mostraToastHUD("Webcam", "Fotocamera non disponibile o permesso negato");
+        }
+      }
+
+      try {
+        if (typeof Hands !== "undefined" && !mpHandsInstance) {
+          mpHandsInstance = new Hands({
+            locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${file}`
+          });
+          mpHandsInstance.setOptions({
+            maxNumHands: 2,
+            modelComplexity: 0,
+            minDetectionConfidence: 0.72,
+            minTrackingConfidence: 0.68
+          });
+          mpHandsInstance.onResults((results) => {
+            processHandPinchGestures(results.multiHandLandmarks || []);
+          });
+        }
+      } catch (err) {
+        console.warn("[Vision] MediaPipe non inizializzato:", err);
+      }
+
+      handLoopActive = true;
+      runHandTrackingLoop();
+    }
+
+    function fermaCameraVision() {
+      handLoopActive = false;
+      if (handTimerId) {
+        clearTimeout(handTimerId);
+        handTimerId = null;
+      }
+      smoothedHands = [];
+      activePinchCard = null;
+      draggingNewModule = null;
+      oneHandState.handIndex = -1;
+      twoHandState.initialPinchDist = 0;
+
+      const hCanvas = document.getElementById("vision-hand-canvas");
+      if (hCanvas) {
+        const ctx = hCanvas.getContext("2d");
+        ctx.clearRect(0, 0, hCanvas.width, hCanvas.height);
+      }
+
+      const video = document.getElementById("vision-video");
+      if (video) {
+        video.srcObject = null;
+      }
+      if (cameraStream) {
+        try {
+          cameraStream.getTracks().forEach((t) => t.stop());
+        } catch (e) {}
+        cameraStream = null;
+      }
+    }
+
+    function setVisionMode(active, scheda = null) {
+      visionActive = Boolean(active);
+      const layer = document.getElementById("vision-layer");
+      if (!layer) return;
+
+      if (visionActive) {
+        layer.classList.add("active");
+        avviaCameraVision();
+        if (scheda) {
+          apriSchedaSpaziale(scheda, "", "");
+        } else {
+          apriSchedaSpaziale("lista", "Moduli Spaziali", "");
+        }
+      } else {
+        layer.classList.remove("active");
+        fermaCameraVision();
+        chiudiSchedaSpaziale();
+      }
+    }
+
+    function apriSchedaSpaziale(tipo, titolo, contenuto, pos = null) {
+      const layer = document.getElementById("spatial-cards-layer");
+      if (!layer) return;
+
+      const cardTipo = tipo || "lista";
+      const cardId = `card-${cardTipo}`;
+      let card = document.getElementById(cardId);
+      if (!card) {
+        card = document.createElement("div");
+        card.id = cardId;
+        card.className = "spatial-card";
+        card.dataset.cardType = cardTipo;
+        card.dataset.scale = "1";
+        card.dataset.targetScale = "1";
+
+        const offsetIndex = document.querySelectorAll(".spatial-card").length;
+        const initLeft = pos && typeof pos.left === "number" ? pos.left : (24 + offsetIndex * 20);
+        const initTop = pos && typeof pos.top === "number" ? pos.top : (110 + offsetIndex * 20);
+        const clampedLeft = Math.max(10, Math.min(window.innerWidth - 340, initLeft));
+        const clampedTop = Math.max(60, Math.min(window.innerHeight - 170, initTop));
+
+        card.style.left = `${clampedLeft}px`;
+        card.style.top = `${clampedTop}px`;
+        card.dataset.targetLeft = clampedLeft;
+        card.dataset.targetTop = clampedTop;
+
+        layer.appendChild(card);
+        rendiTrascinabile(card);
+      }
+
+      const safeTitle = titolo || (cardTipo === "lista" ? "Moduli Spaziali" : cardTipo.replace(/_/g, " ").toUpperCase());
+      let bodyHtml = "";
+
+      if (cardTipo === "lista" || cardTipo === "moduli") {
+        const itemsHtml = TUTTE_LE_SCHEDE.map((m) => `
+          <div
+            class="module-spawn-item"
+            data-spawn-tipo="${m.tipo}"
+            data-spawn-titolo="${m.titolo}"
+            onclick="${m.tipo === "sistema_solare" ? "apriSistemaSolare3D(null)" : `apriSchedaSpaziale('${m.tipo}', '${m.titolo}', '')`}"
+          >
+            <span>${m.titolo}</span>
+            <span class="module-spawn-tag">${m.tipo}</span>
+          </div>
+        `).join("");
+        bodyHtml = `<div class="module-list-stack">${itemsHtml}</div>`;
+      } else if (cardTipo === "cpu_ram") {
+        const netTxt = document.getElementById("hud-cpu")?.textContent || "ONLINE";
+        const batTxt = document.getElementById("hud-ram")?.textContent || "--%";
+        bodyHtml = `<div>Stato rete: <b>${netTxt}</b></div><div>Batteria: <b>${batTxt}</b></div>`;
+      } else if (cardTipo === "rete") {
+        const conn = navigator.connection ? (navigator.connection.effectiveType || "attiva") : "attiva";
+        bodyHtml = `<div>Connessione: <b>${navigator.onLine ? "Online (" + conn + ")" : "Offline"}</b></div>`;
+      } else if (cardTipo === "sistema") {
+        bodyHtml = `<div>Krone Mobile · Motore Groq e sintesi vocale pronti.</div>`;
+      } else if (cardTipo === "mercati") {
+        bodyHtml = `<div>Market Desk · XAUUSD monitoraggio attivo.</div>`;
+      } else if (cardTipo === "orologio") {
+        bodyHtml = `<div>Ora locale: <b>${new Date().toLocaleTimeString("it-IT")}</b></div>`;
+      } else {
+        bodyHtml = `<div>${contenuto || `Modulo ${safeTitle} attivo.`}</div>`;
+      }
+
+      card.innerHTML = `
+        <div class="spatial-card-header">
+          <span>${safeTitle}</span>
+          <button class="spatial-card-close" title="Chiudi scheda" onclick="chiudiSchedaSpaziale('${cardTipo}')">&times;</button>
+        </div>
+        <div class="spatial-card-body">${bodyHtml}</div>
+      `;
+    }
+
+    function chiudiSchedaSpaziale(tipo = "") {
+      const layer = document.getElementById("spatial-cards-layer");
+      if (!layer) return;
+      if (activePinchCard && (!tipo || activePinchCard.dataset.cardType === tipo)) {
+        activePinchCard = null;
+        oneHandState.handIndex = -1;
+        twoHandState.initialPinchDist = 0;
+      }
+      if (tipo) {
+        const el = document.getElementById(`card-${tipo}`);
+        if (el) el.remove();
+      } else {
+        layer.innerHTML = "";
+      }
+    }
+
+    function rendiTrascinabile(card) {
+      const header = card.querySelector(".spatial-card-header");
+      if (!header) return;
+      let dragging = false, offsetX = 0, offsetY = 0;
+
+      header.addEventListener("mousedown", (e) => {
+        if (e.target.classList.contains("spatial-card-close")) return;
+        dragging = true;
+        offsetX = e.clientX - card.offsetLeft;
+        offsetY = e.clientY - card.offsetTop;
+      });
+
+      window.addEventListener("mousemove", (e) => {
+        if (!dragging) return;
+        const nl = Math.max(10, e.clientX - offsetX);
+        const nt = Math.max(60, e.clientY - offsetY);
+        card.style.left = `${nl}px`;
+        card.style.top = `${nt}px`;
+        card.dataset.targetLeft = nl;
+        card.dataset.targetTop = nt;
+      });
+
+      window.addEventListener("mouseup", () => {
+        dragging = false;
+      });
+    }
+
+    function mostraToastHUD(titolo, messaggio) {
+      const container = document.getElementById("toast-container");
+      if (!container) return;
+      const toast = document.createElement("div");
+      toast.className = "toast-card";
+      toast.innerHTML = `<div class="toast-title">${titolo || "KRONE"}</div><div class="toast-body">${messaggio || ""}</div>`;
+      container.appendChild(toast);
+      setTimeout(() => {
+        toast.remove();
+      }, 4200);
+    }
+
+    function triggerVisualPulse(modalita = "azione") {
+      pulseEnergy = modalita === "demo" ? 1.55 : 1.15;
+      if (coreInnerMesh && coreInnerMesh.material) {
+        if (modalita === "allerta") coreInnerMesh.material.color.setHex(0xff2e63);
+        else if (modalita === "analisi") coreInnerMesh.material.color.setHex(0xc084fc);
+        else coreInnerMesh.material.color.setHex(0x00f0ff);
+      }
+      if (coreShellMesh && coreShellMesh.material) {
+        if (modalita === "allerta") coreShellMesh.material.color.setHex(0xffb800);
+        else if (modalita === "analisi") coreShellMesh.material.color.setHex(0x00f0ff);
+        else coreShellMesh.material.color.setHex(0xff2a85);
+      }
+    }
+
+    function aggiornaBadgeStile(stile) {
+      const badge = document.getElementById("stile-badge");
+      if (badge) {
+        badge.textContent = (stile || "normale").toUpperCase();
+      }
+    }
+
+    function setSpeaking(speaking) {
+      speakingFlag = Boolean(speaking);
+      updateMicStatus(speakingFlag ? "Krone sta parlando..." : (micAttivoUI ? "Ti ascolto..." : "In attesa"));
+    }
+
+    function accendiPulsanteMicUI() {
+      micAttivoUI = true;
+      const btn = document.getElementById("mic-btn");
+      if (btn) btn.classList.add("listening");
+      updateMicStatus("Ti ascolto...");
+    }
+
+    function spegniPulsanteMicUI() {
+      micAttivoUI = false;
+      const btn = document.getElementById("mic-btn");
+      if (btn) btn.classList.remove("listening");
+      updateMicStatus("In attesa");
+    }
+
+    function updateMicStatus(statusText) {
+      const el = document.getElementById("mic-status");
+      if (el && statusText) el.textContent = statusText;
+    }
+
+    function aggiungiMessaggio(testo, mittente = "krone", isTemp = false) {
+      const history = document.getElementById("chat-history");
+      if (!history) return;
+      const div = document.createElement("div");
+      div.className = `msg ${mittente === "user" ? "user" : "krone"}`;
+      if (isTemp) div.dataset.temp = "1";
+      div.textContent = testo;
+      history.appendChild(div);
+      history.scrollTop = history.scrollHeight;
+    }
+
+    function aggiungiMessaggioEsterno(testo, mittente = "krone") {
+      aggiungiMessaggio(testo, mittente, false);
+    }
+
+    async function inviaAGroqDiretto(testo) {
+      const apiKey = getGroqKey();
+      if (!apiKey) {
+        apriImpostazioni();
+        return "Inserisci prima la tua GROQ API Key in API / Voce.";
+      }
+
+      const stile = getStileCorrente();
+      const istruzioneStile = stile === "secco"
+        ? "Rispondi in modo breve e diretto."
+        : (stile === "demo" ? "Rispondi in modo brillante e dinamico." : "Rispondi in italiano naturale e chiaro.");
+
+      const messages = [
+        {
+          role: "system",
+          content: `Sei Krone, l'assistente personale su smartphone. ${istruzioneStile} Non usare asterischi o markdown eccessivo.`
+        },
+        ...cronologiaChat.slice(-6),
+        { role: "user", content: testo }
+      ];
+
+      const res = await fetch("https://api.groq.com/openai/v1/chat/completions", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "Authorization": `Bearer ${apiKey}`
+        },
+        body: JSON.stringify({
+          model: getGroqModel(),
+          messages,
+          temperature: 0.5
+        })
+      });
+
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.error?.message || "Errore API Groq");
+      }
+
+      const risposta = (data.choices?.[0]?.message?.content || "Nessuna risposta.").trim();
+      cronologiaChat.push({ role: "user", content: testo }, { role: "assistant", content: risposta });
+      localStorage.setItem("krone_mobile_chat", JSON.stringify(cronologiaChat.slice(-8)));
+      return risposta;
+    }
+
+    async function inviaTestoChat() {
+      const input = document.getElementById("chat-input");
+      if (!input) return;
+      const testo = input.value.trim();
+      if (!testo) return;
+      input.value = "";
+      aggiungiMessaggio(testo, "user", false);
+      aggiungiMessaggio("Elaborazione in corso...", "krone", true);
+      triggerVisualPulse("analisi");
+
+      try {
+        let risposta = "";
+        if (hasPywebviewBridge()) {
+          risposta = await window.pywebview.api.invia_messaggio(testo);
+        } else {
+          risposta = await inviaAGroqDiretto(testo);
+        }
+
+        const history = document.getElementById("chat-history");
+        if (history && history.lastChild && history.lastChild.dataset.temp === "1") {
+          history.lastChild.remove();
+        }
+        const finale = risposta || "Fatto.";
+        aggiungiMessaggio(finale, "krone", false);
+        triggerVisualPulse("azione");
+        parlaTesto(finale);
+      } catch (err) {
+        const history = document.getElementById("chat-history");
+        if (history && history.lastChild && history.lastChild.dataset.temp === "1") {
+          history.lastChild.remove();
+        }
+        aggiungiMessaggio(`Errore: ${err.message || err}`, "krone", false);
+        triggerVisualPulse("allerta");
+      }
+    }
+
+    const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+    let webRecognition = null;
+    if (SpeechRec) {
+      webRecognition = new SpeechRec();
+      webRecognition.lang = "it-IT";
+      webRecognition.interimResults = false;
+      webRecognition.onstart = () => accendiPulsanteMicUI();
+      webRecognition.onresult = (e) => {
+        const frase = e.results?.[0]?.[0]?.transcript || "";
+        if (frase) {
+          const inp = document.getElementById("chat-input");
+          if (inp) inp.value = frase;
+          inviaTestoChat();
+        }
+      };
+      webRecognition.onerror = () => spegniPulsanteMicUI();
+      webRecognition.onend = () => spegniPulsanteMicUI();
+    }
+
+    async function clickPulsanteMic() {
+      if (hasPywebviewBridge()) {
+        try {
+          const attivo = await window.pywebview.api.toggle_ascolto_vocale();
+          if (attivo) accendiPulsanteMicUI();
+          else spegniPulsanteMicUI();
+        } catch (err) {
+          console.error("[Errore toggle mic]:", err);
+        }
+        return;
+      }
+
+      if (!webRecognition) {
+        mostraToastHUD("Microfono", "Usa Chrome su Android per il riconoscimento vocale");
+        return;
+      }
+
+      if (micAttivoUI) {
+        webRecognition.stop();
+        spegniPulsanteMicUI();
+      } else {
+        window.speechSynthesis?.cancel();
+        webRecognition.start();
+      }
+    }
+
+    function aggiornaStatoDispositivo() {
+      const netEl = document.getElementById("hud-cpu");
+      if (netEl) netEl.textContent = navigator.onLine ? "ONLINE" : "OFFLINE";
+
+      if (navigator.getBattery) {
+        navigator.getBattery().then((b) => {
+          const batEl = document.getElementById("hud-ram");
+          if (batEl) batEl.textContent = `${Math.round(b.level * 100)}%`;
+        }).catch(() => {});
+      }
+    }
+
+    aggiornaBadgeStile(getStileCorrente());
+    aggiornaStatoDispositivo();
+    window.addEventListener("online", aggiornaStatoDispositivo);
+    window.addEventListener("offline", aggiornaStatoDispositivo);
+    initThreeSphere();
+    aggiungiMessaggio("Krone pronto. Tocca API / Voce per impostare la chiave Groq.", "krone", false);
+  </script>
+</body>
+</html>
